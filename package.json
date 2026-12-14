@@ -1,7 +1,7 @@
 {
-  "name": "@gitlawb/opencode",
-  "version": "0.1.0",
-  "description": "Gitlawb plugin for OpenCode — decentralized git tools for AI agents",
+  "name": "@twigpine/opencode",
+  "version": "0.2.0",
+  "description": "Twigpine plugin for OpenCode — decentralized git tools for AI agents",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -14,17 +14,21 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "skills",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
+    "test": "bun test",
+    "check:names": "./scripts/check-names.sh",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
     "opencode",
     "opencode-plugin",
-    "gitlawb",
+    "twigpine",
     "git",
     "decentralized",
     "ai-agents",
@@ -32,21 +36,24 @@
     "ucan"
   ],
   "license": "MIT",
+  "homepage": "https://github.com/Twigpine/opencode-twigpine#readme",
+  "bugs": {
+    "url": "https://github.com/Twigpine/opencode-twigpine/issues"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Gitlawb/opencode-gitlawb"
+    "url": "git+https://github.com/Twigpine/opencode-twigpine.git"
   },
   "peerDependencies": {
-    "@opencode-ai/plugin": ">=0.1.0"
+    "@opencode-ai/plugin": ">=1.0.0"
   },
   "devDependencies": {
-    "@opencode-ai/plugin": "latest",
+    "@opencode-ai/plugin": "^1.19.6",
     "@types/bun": "^1.3.11",
-    "typescript": "^5.7.0",
-    "zod": "^3.24.0"
+    "typescript": "^5.7.0"
   }
 }

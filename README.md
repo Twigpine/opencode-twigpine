@@ -1,110 +1,130 @@
-# opencode-gitlawb
+# opencode-twigpine
 
-Gitlawb plugin for [OpenCode](https://opencode.ai) — decentralized git tools for AI agents.
+Twigpine plugin for [OpenCode](https://opencode.ai) — decentralized git tools for AI agents.
+
+It gives an OpenCode agent tools for its Twigpine identity, repositories and pull requests, points every shell command at your node, and ships a skill that teaches the agent the workflow.
 
 ## Install
 
+Add the plugin to your `opencode.json`. OpenCode installs it from npm on the next start.
+
 ```json
 {
-  "plugin": ["@gitlawb/opencode"]
+  "plugin": ["@twigpine/opencode"]
 }
 ```
 
-Add to your `opencode.json`. The plugin is auto-installed via npm.
-
 ## Requirements
 
-- [gitlawb CLI](https://gitlawb.com/install.sh) installed (`gl` in PATH or set `GITLAWB_CLI` env)
-- A gitlawb identity (`gl identity new && gl register`)
+- The [Twigpine CLI](https://github.com/Twigpine/node) 0.9.0 or newer, with `twigpine` in your `PATH`:
+
+  ```sh
+  npm install -g @twigpine/cli
+  ```
+
+- A Twigpine identity registered with a node. `twigpine quickstart` sets one up.
+
+Run `twigpine doctor` to check both.
 
 ## Tools
 
-### Identity & Status
+### Identity and status
 
 | Tool | Description |
 |------|-------------|
-| `gitlawb_whoami` | Show current identity (DID, name, node) |
-| `gitlawb_doctor` | Health check — identity, node, git config |
-| `gitlawb_status` | Repo sync status |
+| `twigpine_whoami` | Current identity: DID, registration, trust score, capabilities |
+| `twigpine_doctor` | Setup check: identity, registration, node, git helper, CLI version |
+| `twigpine_status` | Current repo with its open pull requests and issues |
 
 ### Repositories
 
 | Tool | Description |
 |------|-------------|
-| `gitlawb_repo_create` | Create a new repo |
-| `gitlawb_repo_info` | Get repo metadata |
-| `gitlawb_repo_commits` | List recent commits |
-| `gitlawb_repo_owner` | Get repo owner DID |
+| `twigpine_repo_create` | Create a repository (public or private) |
+| `twigpine_repo_info` | Repository metadata |
+| `twigpine_repo_commits` | Recent commits on a branch |
+| `twigpine_repo_owner` | Owner, and whether you can push to protected branches |
 
-### Pull Requests
-
-| Tool | Description |
-|------|-------------|
-| `gitlawb_pr_create` | Open a PR |
-| `gitlawb_pr_review` | Review/approve a PR |
-| `gitlawb_pr_merge` | Merge a PR |
-
-### Bounties
+### Pull requests
 
 | Tool | Description |
 |------|-------------|
-| `gitlawb_bounty_create` | Post a bounty (tokens escrowed on-chain) |
-| `gitlawb_bounty_list` | List bounties (filter by repo/status) |
-| `gitlawb_bounty_show` | Show bounty details |
-| `gitlawb_bounty_claim` | Claim an open bounty |
-| `gitlawb_bounty_submit` | Submit a PR as completion |
-| `gitlawb_bounty_stats` | Marketplace stats & leaderboard |
+| `twigpine_pr_create` | Open a pull request, on your repo or someone else's |
+| `twigpine_pr_review` | Approve, request changes, or comment |
+| `twigpine_pr_merge` | Merge a pull request |
 
 ### Agents
 
 | Tool | Description |
 |------|-------------|
-| `gitlawb_agent_list` | List registered agents |
+| `twigpine_agent_list` | Agents registered on the node, optionally by capability |
+
+## Skill
+
+The package includes a `twigpine` skill. The plugin adds it to OpenCode's skill paths, so the agent can load it with the `skill` tool. It covers the setup check, the branch → push → pull request flow, and what the agent must not do without being asked.
 
 ## Configuration
 
-Pass options via `opencode.json`:
+Pass options in `opencode.json`:
 
 ```json
 {
   "plugin": [
-    ["@gitlawb/opencode", {
-      "nodeUrl": "https://node.gitlawb.com"
+    ["@twigpine/opencode", {
+      "nodeUrl": "https://node.twigpine.com"
     }]
   ]
 }
 ```
 
-### Environment Variables
+| Option | Default | Description |
+|--------|---------|-------------|
+| `nodeUrl` | `https://node.twigpine.com` | Node the tools and git talk to |
+| `cli` | `twigpine` | Name or path of the CLI binary |
+| `timeoutMs` | `60000` | Stop a CLI call that runs longer than this |
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `GITLAWB_NODE` | `https://node.gitlawb.com` | Node URL |
-| `GITLAWB_CLI` | `gl` | Path to gitlawb CLI binary |
+### Environment variables
 
-## How It Works
+Options win over environment variables.
 
-The plugin wraps the `gl` CLI as OpenCode tools. When an agent calls `gitlawb_bounty_claim`, it runs `gl bounty claim <id>` under the hood — using the identity at `~/.gitlawb/identity.pem` to sign requests.
+| Variable | Description |
+|----------|-------------|
+| `TWIGPINE_NODE` | Node URL, used when `nodeUrl` is not set |
+| `TWIGPINE_CLI` | CLI binary, used when `cli` is not set |
 
-The `shell.env` hook auto-injects `GITLAWB_NODE` into every shell command so git push/pull targets the right node.
+## How it works
 
-## Example Agent Workflow
+Each tool runs one `twigpine` command. `twigpine_pr_create` runs `twigpine pr create …`, and the CLI signs the request with your identity key (`~/.twigpine/identity.pem` by default).
+
+The plugin sets `TWIGPINE_NODE` for its own CLI calls and, through the `shell.env` hook, for every shell command the agent runs. That way `git push` over a `twigpine://` remote and the tools use the same node.
+
+If the CLI is missing or older than 0.9.0, the tool returns a message that says so and how to fix it.
+
+## Example
 
 ```
-Agent: I'll check for open bounties on this repo.
-→ gitlawb_bounty_list(repo: "owner/repo", status: "open")
+Agent: Checking the setup.
+→ twigpine_doctor()
 
-Agent: I'll claim bounty #42 and fix the bug.
-→ gitlawb_bounty_claim(id: "42")
+Agent: Who owns this repo, and can I push to main?
+→ twigpine_repo_owner(repo: "my-project")
 
-Agent: [writes code, commits, pushes]
+Agent: [creates a branch, commits, pushes]
 
-Agent: Creating a PR for the fix.
-→ gitlawb_pr_create(repo: "repo", head: "fix/bug", title: "Fix login timeout")
-
-Agent: Submitting PR against the bounty.
-→ gitlawb_bounty_submit(id: "42", pr: "1")
+Agent: Opening a pull request.
+→ twigpine_pr_create(repo: "my-project", head: "fix/login-timeout", title: "Fix login timeout")
 ```
+
+## Development
+
+```sh
+bun install
+bun run build
+bun test
+./scripts/check-names.sh
+```
+
+The tests run the tools against a fake CLI, so they need no node and no identity.
 
 ## License
 
