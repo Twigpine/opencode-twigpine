@@ -26,6 +26,8 @@ Add the plugin to your `opencode.json`. OpenCode installs it from npm on the nex
 
 Run `twigpine doctor` to check both.
 
+Tested with OpenCode 1.17.20 on macOS. Windows is untested: if the CLI is reported as not found there, set the `cli` option to the full path of `twigpine.exe`.
+
 ## Tools
 
 ### Identity and status
@@ -96,9 +98,22 @@ Options win over environment variables.
 
 Each tool runs one `twigpine` command. `twigpine_pr_create` runs `twigpine pr create …`, and the CLI signs the request with your identity key (`~/.twigpine/identity.pem` by default).
 
-The plugin sets `TWIGPINE_NODE` for its own CLI calls and, through the `shell.env` hook, for every shell command the agent runs. That way `git push` over a `twigpine://` remote and the tools use the same node.
+The plugin sets `TWIGPINE_NODE` for its own CLI calls and, through the `shell.env` hook, for every shell command the agent runs. That way `git push` and the tools use the same node. The plugin always sets it, so if you run your own node, give its URL in `nodeUrl` or `TWIGPINE_NODE`; otherwise the public node is used.
 
 If the CLI is missing or older than 0.9.0, the tool returns a message that says so and how to fix it.
+
+### Permissions
+
+The four tools that change something on the node ask for permission under their own names: `twigpine_repo_create`, `twigpine_pr_create`, `twigpine_pr_review` and `twigpine_pr_merge`. OpenCode's default agent allows everything, so set them to `ask` if you want a prompt:
+
+```json
+{
+  "permission": {
+    "twigpine_pr_merge": "ask",
+    "twigpine_repo_create": "ask"
+  }
+}
+```
 
 ## Example
 

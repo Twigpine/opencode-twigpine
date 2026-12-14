@@ -48,8 +48,11 @@
     "type": "git",
     "url": "git+https://github.com/Twigpine/opencode-twigpine.git"
   },
+  "engines": {
+    "opencode": ">=1.17.0"
+  },
   "peerDependencies": {
-    "@opencode-ai/plugin": ">=1.0.0"
+    "@opencode-ai/plugin": ">=1.17.0"
   },
   "devDependencies": {
     "@opencode-ai/plugin": "^1.19.6",

@@ -27,7 +27,9 @@ console.log(JSON.stringify({ args, node: process.env.TWIGPINE_NODE }));
   return file;
 }
 
-function ctx(signal?: AbortSignal): ToolContext {
+type Asked = { permission: string; patterns: string[] };
+
+function ctx(signal?: AbortSignal, asked: Asked[] = []): ToolContext {
   return {
     sessionID: "s",
     messageID: "m",
@@ -36,7 +38,9 @@ function ctx(signal?: AbortSignal): ToolContext {
     worktree: dir,
     abort: signal ?? new AbortController().signal,
     metadata() {},
-    async ask() {},
+    async ask(input: Asked) {
+      asked.push({ permission: input.permission, patterns: input.patterns });
+    },
   } as ToolContext;
 }
 
@@ -130,9 +134,9 @@ describe("tools", () => {
     });
     expect(out.args).toEqual([
       "repo", "create", "demo",
-      "--description", "A demo",
+      "--description=A demo",
       "--private",
-      "--branch", "trunk",
+      "--branch=trunk",
     ]);
   });
 
@@ -143,7 +147,7 @@ describe("tools", () => {
       branch: "dev",
       limit: 5,
     });
-    expect(out.args).toEqual(["repo", "commits", "demo", "--branch", "dev", "--limit", "5"]);
+    expect(out.args).toEqual(["repo", "commits", "demo", "--branch=dev", "--limit=5"]);
   });
 
   test("repo_owner asks for JSON", async () => {
@@ -163,11 +167,11 @@ describe("tools", () => {
     });
     expect(out.args).toEqual([
       "pr", "create", "demo",
-      "--head", "fix/x",
-      "--base", "main",
-      "--title", "Fix x",
-      "--body", "Details",
-      "--owner", "z6MkOther",
+      "--head=fix/x",
+      "--base=main",
+      "--title=Fix x",
+      "--body=Details",
+      "--owner=z6MkOther",
     ]);
   });
 
@@ -184,8 +188,62 @@ describe("tools", () => {
       body: "Looks fine",
     });
     expect(out.args).toEqual([
-      "pr", "review", "demo", "3", "--status", "comment", "--body", "Looks fine",
+      "pr", "review", "demo", "3", "--status=comment", "--body=Looks fine",
     ]);
+  });
+
+  test("a body that starts with a dash stays one argument", async () => {
+    const cli = fakeCli("ok-dash", "0.9.1");
+    const out = await call({ cli }, "twigpine_pr_create", {
+      repo: "demo",
+      head: "fix/x",
+      title: "Fix x",
+      body: "- first\n- second",
+    });
+    expect(out.args.at(-1)).toBe("--body=- first\n- second");
+  });
+
+  test("an empty base falls back to main", async () => {
+    const cli = fakeCli("ok-base", "0.9.1");
+    const out = await call({ cli }, "twigpine_pr_create", {
+      repo: "demo",
+      head: "fix/x",
+      base: "",
+      title: "Fix x",
+    });
+    expect(out.args).toContain("--base=main");
+  });
+
+  test("tools that change the node ask for permission; read tools do not", async () => {
+    const cli = fakeCli("ok-ask", "0.9.1");
+    const hooks = await load({ cli });
+    const asked: Asked[] = [];
+    const c = ctx(undefined, asked);
+    const t = hooks.tool!;
+    await t.twigpine_whoami.execute({} as never, c);
+    await t.twigpine_repo_info.execute({ repo: "demo" } as never, c);
+    expect(asked).toEqual([]);
+    await t.twigpine_repo_create.execute({ name: "demo" } as never, c);
+    await t.twigpine_pr_create.execute({ repo: "demo", head: "a", title: "t" } as never, c);
+    await t.twigpine_pr_review.execute({ repo: "demo", number: 1, status: "approved" } as never, c);
+    await t.twigpine_pr_merge.execute({ repo: "demo", number: 1 } as never, c);
+    expect(asked.map((a) => a.permission)).toEqual([
+      "twigpine_repo_create",
+      "twigpine_pr_create",
+      "twigpine_pr_review",
+      "twigpine_pr_merge",
+    ]);
+    for (const a of asked) expect(a.patterns).toEqual(["demo"]);
+  });
+
+  test("a refused permission stops the command", async () => {
+    const cli = fakeCli("ok-deny", "0.9.1", `require("node:fs").writeFileSync(${JSON.stringify("MARK")}, "ran");`.replace("MARK", join(dir, "deny-ran")));
+    const hooks = await load({ cli });
+    const c = { ...ctx(), ask: async () => { throw new Error("denied"); } } as ToolContext;
+    await expect(
+      hooks.tool!.twigpine_pr_merge.execute({ repo: "demo", number: 1 } as never, c)
+    ).rejects.toThrow("denied");
+    expect(existsSync(join(dir, "deny-ran"))).toBe(false);
   });
 
   test("pr_merge maps repo and number", async () => {
@@ -197,7 +255,7 @@ describe("tools", () => {
   test("agent_list maps capability", async () => {
     const cli = fakeCli("ok-agents", "0.9.1");
     const out = await call({ cli }, "twigpine_agent_list", { capability: "git:push" });
-    expect(out.args).toEqual(["agent", "list", "--capability", "git:push"]);
+    expect(out.args).toEqual(["agent", "list", "--capability=git:push"]);
   });
 
   test("a positional value that looks like a flag is refused", async () => {
@@ -206,8 +264,22 @@ describe("tools", () => {
     expect(() =>
       hooks.tool!.twigpine_repo_info.execute({ repo: "--dir=/etc" } as never, ctx())
     ).toThrow('must not start with "-"');
+    const asked: Asked[] = [];
+    await expect(
+      hooks.tool!.twigpine_pr_merge.execute(
+        { repo: "--dir=/etc", number: 1 } as never,
+        ctx(undefined, asked)
+      )
+    ).rejects.toThrow('must not start with "-"');
+    expect(asked).toEqual([]);
   });
 });
+
+// Stays alive without top-level await, which older Node rejects in a script.
+const SLOW = `setInterval(() => {}, 1000); return;`;
+
+// Like the npm launcher: starts a second process that inherits the pipes.
+const LAUNCHER = `require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit" }); return;`;
 
 describe("cli runner", () => {
   const run = { cwd: process.cwd() };
@@ -231,6 +303,38 @@ describe("cli runner", () => {
     );
   });
 
+  test("a failed version check is reported and not remembered", async () => {
+    const marker = join(dir, "repaired");
+    const file = join(dir, "broken");
+    writeFileSync(
+      file,
+      `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  if (!fs.existsSync(${JSON.stringify(marker)})) { console.error("native binary missing"); process.exit(1); }
+  console.log("twigpine 0.9.1"); process.exit(0);
+}
+console.log("ran");
+`
+    );
+    chmodSync(file, 0o755);
+    const cli = createCli({ bin: file, nodeUrl: "http://n", timeoutMs: 5000 });
+    await expect(cli(["whoami"], run)).rejects.toThrow(
+      /Could not read the Twigpine CLI version.*native binary missing/s
+    );
+    writeFileSync(marker, "");
+    expect(await cli(["whoami"], run)).toBe("ran");
+  });
+
+  test("a timeout is not held up by a process that keeps the pipes open", async () => {
+    const bin = fakeCli("launcher", "0.9.1", LAUNCHER);
+    const cli = createCli({ bin, nodeUrl: "http://n", timeoutMs: 1000 });
+    const started = Date.now();
+    await expect(cli(["status"], run)).rejects.toThrow(/timed out/);
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 15000);
+
   test("a failing command reports the exit code and stderr", async () => {
     const bin = fakeCli(
       "fail",
@@ -243,14 +347,48 @@ describe("cli runner", () => {
     );
   });
 
+  test("a failure keeps both output streams", async () => {
+    const bin = fakeCli(
+      "both",
+      "0.9.1",
+      `console.log("check 1: failed"); console.error("warning: plain http"); process.exit(1);`
+    );
+    const cli = createCli({ bin, nodeUrl: "http://n", timeoutMs: 5000 });
+    await expect(cli(["doctor"], run)).rejects.toThrow(
+      /warning: plain http\n\nOutput:\ncheck 1: failed/
+    );
+  });
+
+  test("a missing working directory is named as such", async () => {
+    const bin = fakeCli("cwd", "0.9.1");
+    const cli = createCli({ bin, nodeUrl: "http://n", timeoutMs: 5000 });
+    await expect(cli(["status"], { cwd: join(dir, "nope") })).rejects.toThrow(
+      /working directory does not exist/
+    );
+  });
+
+  test("a cancel during the version check stops the wait", async () => {
+    const file = join(dir, "slow-version");
+    writeFileSync(file, `#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n`);
+    chmodSync(file, 0o755);
+    const cli = createCli({ bin: file, nodeUrl: "http://n", timeoutMs: 3000 });
+    const controller = new AbortController();
+    const pending = cli(["status"], { ...run, signal: controller.signal });
+    setTimeout(() => controller.abort(), 300);
+    const started = Date.now();
+    await expect(pending).rejects.toThrow(/was cancelled/);
+    expect(Date.now() - started).toBeLessThan(2000);
+    await new Promise((r) => setTimeout(r, 3200));
+  }, 15000);
+
   test("a slow command times out", async () => {
-    const bin = fakeCli("slow", "0.9.1", `await new Promise((r) => setTimeout(r, 30000));`);
+    const bin = fakeCli("slow", "0.9.1", SLOW);
     const cli = createCli({ bin, nodeUrl: "http://n", timeoutMs: 1500 });
     await expect(cli(["status"], run)).rejects.toThrow(/timed out after 2s/);
   }, 15000);
 
   test("a cancelled command stops", async () => {
-    const bin = fakeCli("slow2", "0.9.1", `await new Promise((r) => setTimeout(r, 30000));`);
+    const bin = fakeCli("slow2", "0.9.1", SLOW);
     const cli = createCli({ bin, nodeUrl: "http://n", timeoutMs: 20000 });
     const controller = new AbortController();
     const pending = cli(["status"], { ...run, signal: controller.signal });
