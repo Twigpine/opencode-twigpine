@@ -1,6 +1,6 @@
 {
   "name": "@twigpine/opencode",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "Twigpine plugin for OpenCode — decentralized git tools for AI agents",
   "type": "module",
   "main": "dist/index.js",

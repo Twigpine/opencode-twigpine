@@ -141,6 +141,10 @@ bun test
 
 The tests run the tools against a fake CLI, so they need no node and no identity.
 
+### Releases
+
+Releases are cut by [release-please](https://github.com/googleapis/release-please). Commits on `main` with a [Conventional Commits](https://www.conventionalcommits.org) title (`fix: …`, `feat: …`, `feat!: …`) keep a release pull request open with the next version and changelog. Merging it creates the tag and the GitHub Release, and the npm publish job then waits for a maintainer's approval.
+
 ## License
 
 MIT

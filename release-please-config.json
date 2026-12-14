@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "node",
+  "include-component-in-tag": false,
+  "bump-minor-pre-major": true,
+  "bootstrap-sha": "1d8848dc19928a89aab4087b99426f29fa81018e",
+  "packages": {
+    ".": {
+      "package-name": "@twigpine/opencode"
+    }
+  }
+}
